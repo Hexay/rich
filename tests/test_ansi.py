@@ -1,3 +1,5 @@
+from time import process_time
+
 import pytest
 
 from rich.ansi import AnsiDecoder
@@ -102,3 +104,18 @@ def test_decode_newlines():
     assert Text.from_ansi("Hello\nWorld\n").plain == "Hello\nWorld\n"
     assert Text.from_ansi("Hello\nWorld\n\n").plain == "Hello\nWorld\n\n"
     assert Text.from_ansi("\nHello\nWorld\n\n").plain == "\nHello\nWorld\n\n"
+
+
+def test_unterminated_osc_is_linear():
+    """Each unterminated OSC used to rescan the rest of the line."""
+    start = process_time()
+    assert Text.from_ansi("\x1b]" * 50_000).plain == ""
+    assert process_time() - start < 2
+
+
+def test_unterminated_osc_keeps_following_text():
+    """An escape ends an OSC, so text before the next string terminator isn't part of it."""
+    text = Text.from_ansi(
+        "\x1b]\x1b[1mbold\x1b[0m \x1b]8;;http://example.org\x1b\\link"
+    )
+    assert text.plain == "bold link"
