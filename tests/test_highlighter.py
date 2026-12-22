@@ -1,6 +1,7 @@
 """Tests for the highlighter classes."""
 
 import json
+from time import process_time
 
 import pytest
 
@@ -461,3 +462,30 @@ def test_highlight_iso8601_regex(test: str, spans: list[Span]):
     highlighter.highlight(text)
     print(text.spans)
     assert text.spans == spans
+
+
+@pytest.mark.parametrize("highlighter", [ReprHighlighter(), JSONHighlighter()])
+@pytest.mark.parametrize("unit", ["a", "1", "3fa9", "0x", "1.", "1e"])
+def test_highlight_long_run_is_linear(highlighter, unit):
+    """Long unbroken runs took seconds to minutes when the patterns backtracked quadratically."""
+    text = Text(unit * (50_000 // len(unit)) + "z")
+    start = process_time()
+    highlighter.highlight(text)
+    assert process_time() - start < 2
+
+
+@pytest.mark.parametrize(
+    "test, spans",
+    [
+        ("foo.bar(1)", [Span(0, 7, "repr.call"), Span(8, 9, "repr.number")]),
+        ("a foo(", [Span(2, 5, "repr.call")]),
+        ("1.", [Span(0, 1, "repr.number")]),
+        ("1.5", [Span(0, 3, "repr.number")]),
+        ("1.5e3", [Span(0, 5, "repr.number")]),
+        ("1.+2.5j", [Span(0, 7, "repr.number_complex")]),
+    ],
+)
+def test_highlight_call_and_number_boundaries(test, spans):
+    text = Text(test)
+    ReprHighlighter().highlight(text)
+    assert [span for span in text.spans if span.style != "repr.brace"] == spans
